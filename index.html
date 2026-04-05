@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ProPad">
+<title>ProPad Controller</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap');
+
+  :root {
+    --bg: #0d0d12;
+    --surface: #16161f;
+    --surface2: #1e1e2a;
+    --rim: #2a2a3a;
+    --rim-light: #3a3a50;
+    --text: #e8e8f0;
+    --text-dim: #6868a0;
+    --p1-accent: #00d4ff;
+    --p1-glow: rgba(0,212,255,0.3);
+    --p2-accent: #ff3d6e;
+    --p2-glow: rgba(255,61,110,0.3);
+    --btn-a: #00e676;
+    --btn-b: #ff3d3d;
+    --btn-x: #448aff;
+    --btn-y: #ffb300;
+    --btn-face: #1a1a28;
+    --btn-press: #0a0a12;
+    --stick-base: #0e0e18;
+    --stick-top: #252535;
+    --dpad: #1a1a28;
+    --connected: #00e676;
+    --disconnected: #ff3d3d;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg);
+    font-family: 'Rajdhani', sans-serif;
+    color: var(--text);
+    touch-action: none;
+  }
+
+  /* ── SCREENS ── */
+  .screen { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 0.4s; }
+  .screen.hidden { opacity: 0; pointer-events: none; }
+
+  /* ── LOBBY ── */
+  #lobby {
+    background: radial-gradient(ellipse at 50% 30%, #1a1a2e 0%, var(--bg) 70%);
+    gap: 28px; padding: 40px 24px;
+  }
+  .logo {
+    font-size: 52px; font-weight: 700; letter-spacing: 6px;
+    background: linear-gradient(135deg, var(--p1-accent), var(--p2-accent));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 20px rgba(0,212,255,0.4));
+  }
+  .logo-sub { font-size: 13px; letter-spacing: 8px; color: var(--text-dim); text-transform: uppercase; margin-top: -8px; }
+
+  .controller-preview {
+    width: 200px; height: 120px;
+    background: var(--surface2);
+    border-radius: 50px 50px 40px 40px;
+    border: 1.5px solid var(--rim-light);
+    position: relative;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.05);
+    animation: float 3s ease-in-out infinite;
+  }
+  .controller-preview::before {
+    content: ''; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    width: 60px; height: 20px; background: var(--rim);
+    border-radius: 10px; box-shadow: inset 0 2px 4px rgba(0,0,0,0.5);
+  }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+
+  .player-select { display: flex; gap: 16px; width: 100%; max-width: 340px; }
+  .player-btn {
+    flex: 1; padding: 18px 12px; border: none; border-radius: 16px; cursor: pointer;
+    font-family: 'Rajdhani', sans-serif; font-size: 18px; font-weight: 700; letter-spacing: 2px;
+    transition: all 0.2s; position: relative; overflow: hidden;
+  }
+  .player-btn::after {
+    content: ''; position: absolute; inset: 0;
+    background: rgba(255,255,255,0.1); opacity: 0; transition: opacity 0.2s;
+    border-radius: inherit;
+  }
+  .player-btn:active::after { opacity: 1; }
+  .p1-btn { background: linear-gradient(135deg, #003a4d, #005a7a); color: var(--p1-accent); border: 1.5px solid var(--p1-accent); box-shadow: 0 0 20px var(--p1-glow); }
+  .p2-btn { background: linear-gradient(135deg, #4d0015, #7a0025); color: var(--p2-accent); border: 1.5px solid var(--p2-accent); box-shadow: 0 0 20px var(--p2-glow); }
+  .player-btn small { display: block; font-size: 11px; font-weight: 500; opacity: 0.7; letter-spacing: 3px; }
+
+  .room-section { display: flex; flex-direction: column; gap: 10px; width: 100%; max-width: 340px; }
+  .room-label { font-size: 11px; letter-spacing: 4px; color: var(--text-dim); text-transform: uppercase; }
+  .room-input-row { display: flex; gap: 8px; }
+  .room-input {
+    flex: 1; padding: 12px 16px; background: var(--surface2); border: 1.5px solid var(--rim);
+    border-radius: 12px; color: var(--text); font-family: 'Share Tech Mono', monospace;
+    font-size: 16px; letter-spacing: 3px; text-transform: uppercase; outline: none;
+    transition: border-color 0.2s;
+  }
+  .room-input:focus { border-color: var(--p1-accent); }
+  .room-input::placeholder { color: var(--text-dim); letter-spacing: 2px; }
+  .join-btn, .host-btn {
+    padding: 12px 20px; border: none; border-radius: 12px; cursor: pointer;
+    font-family: 'Rajdhani', sans-serif; font-size: 14px; font-weight: 700; letter-spacing: 2px;
+    transition: all 0.2s;
+  }
+  .host-btn { background: var(--p1-accent); color: #000; box-shadow: 0 0 16px var(--p1-glow); }
+  .join-btn { background: var(--p2-accent); color: #fff; box-shadow: 0 0 16px var(--p2-glow); }
+
+  .info-text { font-size: 12px; color: var(--text-dim); text-align: center; line-height: 1.6; max-width: 300px; }
+  .info-text strong { color: var(--p1-accent); }
+
+  /* ── WAITING ── */
+  #waiting { gap: 24px; }
+  .room-code-display {
+    background: var(--surface2); border: 2px solid var(--p1-accent);
+    border-radius: 20px; padding: 24px 40px; text-align: center;
+    box-shadow: 0 0 30px var(--p1-glow);
+  }
+  .room-code-label { font-size: 11px; letter-spacing: 5px; color: var(--p1-accent); margin-bottom: 8px; }
+  .room-code-value { font-family: 'Share Tech Mono', monospace; font-size: 40px; letter-spacing: 8px; color: var(--text); }
+  .pulse-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--p1-accent); display: inline-block; animation: pulse 1.5s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.3;transform:scale(0.7)} }
+  .waiting-text { color: var(--text-dim); font-size: 14px; letter-spacing: 2px; display: flex; align-items: center; gap: 8px; }
+
+  /* ── CONTROLLER ── */
+  #controller-screen {
+    background: var(--bg);
+    display: flex; flex-direction: column;
+    padding: 0; gap: 0;
+    justify-content: space-between;
+  }
+
+  /* Top bar */
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 16px 6px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--rim);
+    flex-shrink: 0;
+  }
+  .player-badge {
+    font-size: 12px; font-weight: 700; letter-spacing: 3px; padding: 4px 12px;
+    border-radius: 20px; text-transform: uppercase;
+  }
+  .p1-badge { background: rgba(0,212,255,0.15); color: var(--p1-accent); border: 1px solid rgba(0,212,255,0.4); }
+  .p2-badge { background: rgba(255,61,110,0.15); color: var(--p2-accent); border: 1px solid rgba(255,61,110,0.4); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; transition: background 0.3s; }
+  .status-dot.on { background: var(--connected); box-shadow: 0 0 6px var(--connected); }
+  .status-dot.off { background: var(--disconnected); }
+  .latency { font-family: 'Share Tech Mono', monospace; font-size: 11px; color: var(--text-dim); }
+  .room-tag { font-family: 'Share Tech Mono', monospace; font-size: 11px; color: var(--text-dim); letter-spacing: 2px; }
+
+  /* Main controller body */
+  .pad-body {
+    flex: 1; display: flex; align-items: stretch;
+    position: relative; overflow: hidden;
+    min-height: 0;
+  }
+
+  /* Left side */
+  .left-side {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: space-around;
+    padding: 12px 8px 12px 12px;
+    gap: 8px;
+  }
+
+  /* Right side */
+  .right-side {
+    flex: 1; display: flex; flex-direction: column;
+    align-items: center; justify-content: space-around;
+    padding: 12px 12px 12px 8px;
+    gap: 8px;
+  }
+
+  /* Center section */
+  .center-col {
+    width: 100px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 10px; flex-shrink: 0;
+  }
+
+  /* ── JOYSTICK ── */
+  .stick-zone {
+    width: 120px; height: 120px; position: relative;
+    flex-shrink: 0;
+  }
+  .stick-base {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: radial-gradient(circle at 50% 40%, var(--surface2), var(--stick-base));
+    border: 2px solid var(--rim);
+    box-shadow: inset 0 4px 8px rgba(0,0,0,0.5), 0 2px 4px rgba(0,0,0,0.3);
+  }
+  .stick-guide {
+    position: absolute; inset: 12px; border-radius: 50%;
+    border: 1px dashed rgba(255,255,255,0.06);
+  }
+  .stick-knob {
+    position: absolute; width: 52px; height: 52px;
+    border-radius: 50%; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    background: radial-gradient(circle at 40% 35%, var(--stick-top), #1a1a26);
+    border: 2px solid var(--rim-light);
+    box-shadow: 0 3px 8px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.08);
+    cursor: pointer; transition: box-shadow 0.1s;
+  }
+  .stick-knob::after {
+    content: ''; position: absolute; inset: 10px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 35%, rgba(255,255,255,0.08), transparent);
+  }
+  .stick-knob.pressed {
+    box-shadow: 0 1px 4px rgba(0,0,0,0.8), inset 0 2px 4px rgba(0,0,0,0.4);
+  }
+
+  /* ── D-PAD ── */
+  .dpad-wrap {
+    width: 110px; height: 110px; position: relative; flex-shrink: 0;
+  }
+  .dpad {
+    position: absolute; inset: 0;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: 1fr 1fr 1fr;
+    border-radius: 4px;
+  }
+  .dpad-btn {
+    background: var(--dpad); border: 1.5px solid var(--rim); cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.1s; position: relative; overflow: hidden;
+  }
+  .dpad-btn::after {
+    content: ''; position: absolute; inset: 0;
+    background: rgba(255,255,255,0.12); opacity: 0; transition: opacity 0.1s;
+  }
+  .dpad-btn.pressed::after { opacity: 1; }
+  .dpad-btn.pressed { background: var(--btn-press); }
+  .dpad-center { border-radius: 0; background: var(--rim); cursor: default; }
+  .dpad-up { border-radius: 6px 6px 0 0; border-bottom: none; }
+  .dpad-down { border-radius: 0 0 6px 6px; border-top: none; }
+  .dpad-left { border-radius: 6px 0 0 6px; border-right: none; }
+  .dpad-right { border-radius: 0 6px 6px 0; border-left: none; }
+  .dpad-corner { background: transparent; border: none; }
+  .dpad-arrow { font-size: 14px; color: var(--text-dim); pointer-events: none; }
+
+  /* ── FACE BUTTONS ── */
+  .face-btns {
+    width: 120px; height: 120px; position: relative; flex-shrink: 0;
+  }
+  .face-btn {
+    position: absolute; width: 40px; height: 40px; border-radius: 50%;
+    border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Rajdhani', sans-serif; font-size: 15px; font-weight: 700;
+    transition: all 0.08s; transform: translate(-50%, -50%);
+    box-shadow: 0 4px 8px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.15);
+  }
+  .face-btn::after {
+    content: ''; position: absolute; inset: 0; border-radius: 50%;
+    background: rgba(255,255,255,0.1); opacity: 0; transition: opacity 0.1s;
+  }
+  .face-btn.pressed { transform: translate(-50%, -50%) scale(0.9); box-shadow: 0 2px 4px rgba(0,0,0,0.6); }
+  .face-btn.pressed::after { opacity: 1; }
+  /* A=right, B=bottom, X=top, Y=left */
+  .btn-a { top: 50%; left: 80%; background: radial-gradient(circle at 40% 35%, #00ff88, var(--btn-a)); color: #003a1a; }
+  .btn-b { top: 80%; left: 50%; background: radial-gradient(circle at 40% 35%, #ff6060, var(--btn-b)); color: #4a0000; }
+  .btn-x { top: 20%; left: 50%; background: radial-gradient(circle at 40% 35%, #82b1ff, var(--btn-x)); color: #001a4a; }
+  .btn-y { top: 50%; left: 20%; background: radial-gradient(circle at 40% 35%, #ffd740, var(--btn-y)); color: #3a2800; }
+
+  /* ── BUMPERS & TRIGGERS ── */
+  .bumper-row {
+    display: flex; width: 100%; justify-content: space-between;
+    padding: 0 8px; gap: 8px; flex-shrink: 0;
+  }
+  .bumper {
+    flex: 1; padding: 8px 0; border: none; border-radius: 10px;
+    cursor: pointer; font-family: 'Rajdhani', sans-serif; font-size: 13px;
+    font-weight: 700; letter-spacing: 1px; transition: all 0.08s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .trigger-row {
+    display: flex; width: 100%; justify-content: space-between;
+    padding: 0 8px; gap: 8px; flex-shrink: 0;
+  }
+  .trigger {
+    flex: 1; padding: 10px 0; border: none; border-radius: 10px;
+    cursor: pointer; font-family: 'Rajdhani', sans-serif; font-size: 13px;
+    font-weight: 700; letter-spacing: 1px; transition: all 0.08s;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: hidden;
+  }
+  .trigger-fill {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 0%;
+    transition: height 0.1s; border-radius: 0 0 10px 10px; pointer-events: none;
+  }
+  .lb, .rb { background: var(--surface2); color: var(--text-dim); border: 1.5px solid var(--rim); }
+  .lt, .rt { background: var(--surface); color: var(--text-dim); border: 1.5px solid var(--rim); min-height: 44px; }
+  .lb.pressed, .rb.pressed { background: var(--btn-press); transform: translateY(1px); }
+  .lt.pressed, .rt.pressed { background: var(--btn-press); }
+
+  .p1-mode .lb.pressed, .p1-mode .rb.pressed { color: var(--p1-accent); border-color: var(--p1-accent); }
+  .p1-mode .lt .trigger-fill, .p1-mode .rt .trigger-fill { background: rgba(0,212,255,0.3); }
+  .p1-mode .lt.pressed, .p1-mode .rt.pressed { color: var(--p1-accent); border-color: var(--p1-accent); }
+
+  .p2-mode .lb.pressed, .p2-mode .rb.pressed { color: var(--p2-accent); border-color: var(--p2-accent); }
+  .p2-mode .lt .trigger-fill, .p2-mode .rt .trigger-fill { background: rgba(255,61,110,0.3); }
+  .p2-mode .lt.pressed, .p2-mode .rt.pressed { color: var(--p2-accent); border-color: var(--p2-accent); }
+
+  /* ── CENTER BUTTONS ── */
+  .center-btn {
+    width: 36px; height: 36px; border: none; border-radius: 50%;
+    cursor: pointer; font-size: 11px; font-weight: 700; letter-spacing: 1px;
+    background: var(--surface2); color: var(--text-dim); border: 1.5px solid var(--rim);
+    display: flex; align-items: center; justify-content: center;
+    transition: all 0.1s;
+  }
+  .center-btn:active { background: var(--btn-press); transform: scale(0.9); }
+  .home-btn {
+    width: 44px; height: 44px; background: radial-gradient(circle at 40% 35%, var(--rim-light), var(--surface));
+    border: 2px solid var(--rim-light); font-size: 16px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+
+  /* ── BOTTOM BAR ── */
+  .bottom-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 16px 12px; flex-shrink: 0;
+  }
+  .stick-label { font-size: 10px; letter-spacing: 2px; color: var(--text-dim); text-transform: uppercase; }
+  .mini-btns { display: flex; gap: 6px; }
+  .mini-btn {
+    width: 32px; height: 20px; border: none; border-radius: 6px;
+    background: var(--surface2); border: 1px solid var(--rim);
+    color: var(--text-dim); font-size: 9px; font-weight: 700; letter-spacing: 1px;
+    cursor: pointer; transition: all 0.1s;
+  }
+  .mini-btn:active { background: var(--btn-press); }
+
+  /* Accent lines */
+  .pad-body::before, .pad-body::after {
+    content: ''; position: absolute; top: 0; bottom: 0; width: 1px;
+    background: linear-gradient(to bottom, transparent, var(--rim), transparent);
+  }
+  .pad-body::before { left: calc(50% - 50px); }
+  .pad-body::after { right: calc(50% - 50px); }
+
+  /* Mode classes */
+  .p1-mode .player-badge { }
+  .p1-mode .stick-knob { box-shadow: 0 3px 8px rgba(0,0,0,0.6), 0 0 12px rgba(0,212,255,0.2), inset 0 1px 0 rgba(255,255,255,0.08); }
+  .p2-mode .stick-knob { box-shadow: 0 3px 8px rgba(0,0,0,0.6), 0 0 12px rgba(255,61,110,0.2), inset 0 1px 0 rgba(255,255,255,0.08); }
+
+  /* Haptic flash */
+  @keyframes haptic-flash { 0%{opacity:1} 50%{opacity:0.4} 100%{opacity:1} }
+  .haptic { animation: haptic-flash 0.1s ease; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%);
+    background: var(--surface2); border: 1px solid var(--rim-light); border-radius: 12px;
+    padding: 10px 20px; font-size: 13px; letter-spacing: 1px; color: var(--text);
+    opacity: 0; transition: opacity 0.3s; pointer-events: none; white-space: nowrap;
+    z-index: 100;
+  }
+  .toast.show { opacity: 1; }
+
+  /* Overlay for disconnected */
+  .disconnect-overlay {
+    position: absolute; inset: 0; background: rgba(0,0,0,0.7);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; z-index: 50; opacity: 0; pointer-events: none; transition: opacity 0.3s;
+    backdrop-filter: blur(4px);
+  }
+  .disconnect-overlay.show { opacity: 1; pointer-events: all; }
+  .disconnect-overlay span { font-size: 32px; }
+  .disconnect-overlay p { font-size: 14px; color: var(--text-dim); letter-spacing: 2px; }
+  .reconnect-btn {
+    padding: 12px 28px; background: var(--p1-accent); color: #000;
+    border: none; border-radius: 12px; font-family: 'Rajdhani', sans-serif;
+    font-size: 16px; font-weight: 700; letter-spacing: 2px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<!-- ══ LOBBY ══ -->
+<div class="screen" id="lobby">
+  <div class="logo">PROPAD</div>
+  <div class="logo-sub">Wireless Controller</div>
+  <div class="controller-preview"></div>
+
+  <div class="player-select">
+    <button class="player-btn p1-btn" onclick="selectPlayer(1)">
+      <small>PLAYER</small>
+      1
+    </button>
+    <button class="player-btn p2-btn" onclick="selectPlayer(2)">
+      <small>PLAYER</small>
+      2
+    </button>
+  </div>
+
+  <div class="room-section">
+    <div class="room-label">Room Code</div>
+    <div class="room-input-row">
+      <input class="room-input" id="roomInput" placeholder="XXXX" maxlength="6" />
+      <button class="host-btn" onclick="hostRoom()">HOST</button>
+      <button class="join-btn" onclick="joinRoom()">JOIN</button>
+    </div>
+  </div>
+
+  <div class="info-text">
+    <strong>P1</strong> hosts a room — share the code with <strong>P2</strong>.<br>
+    Both connect to the same room to play together.
+  </div>
+</div>
+
+<!-- ══ WAITING ══ -->
+<div class="screen hidden" id="waiting">
+  <div class="room-code-display">
+    <div class="room-code-label">ROOM CODE</div>
+    <div class="room-code-value" id="displayCode">----</div>
+  </div>
+  <div class="waiting-text"><div class="pulse-dot"></div> Waiting for Player 2...</div>
+  <button class="join-btn" style="padding:12px 28px;border-radius:12px;font-family:'Rajdhani',sans-serif;font-size:16px;font-weight:700;letter-spacing:2px;border:none;cursor:pointer;" onclick="cancelWait()">CANCEL</button>
+</div>
+
+<!-- ══ CONTROLLER ══ -->
+<div class="screen hidden" id="controller-screen">
+
+  <!-- Top bar -->
+  <div class="top-bar">
+    <div class="player-badge" id="playerBadge">P1</div>
+    <div style="display:flex;align-items:center;gap:6px">
+      <span class="room-tag" id="roomTag">----</span>
+      <div class="status-dot off" id="statusDot"></div>
+    </div>
+    <span class="latency" id="latencyDisplay">--ms</span>
+  </div>
+
+  <!-- Triggers -->
+  <div class="trigger-row" style="padding-top:6px;">
+    <button class="trigger lt" id="lt" ontouchstart="btnDown('LT',this)" ontouchend="btnUp('LT',this)" onmousedown="btnDown('LT',this)" onmouseup="btnUp('LT',this)">
+      LT
+      <div class="trigger-fill" id="ltFill"></div>
+    </button>
+    <button class="trigger rt" id="rt" ontouchstart="btnDown('RT',this)" ontouchend="btnUp('RT',this)" onmousedown="btnDown('RT',this)" onmouseup="btnUp('RT',this)">
+      RT
+      <div class="trigger-fill" id="rtFill"></div>
+    </button>
+  </div>
+
+  <!-- Bumpers -->
+  <div class="bumper-row">
+    <button class="bumper lb" id="lb" ontouchstart="btnDown('LB',this)" ontouchend="btnUp('LB',this)" onmousedown="btnDown('LB',this)" onmouseup="btnUp('LB',this)">LB</button>
+    <button class="bumper rb" id="rb" ontouchstart="btnDown('RB',this)" ontouchend="btnUp('RB',this)" onmousedown="btnDown('RB',this)" onmouseup="btnUp('RB',this)">RB</button>
+  </div>
+
+  <!-- Main pad -->
+  <div class="pad-body" id="padBody">
+
+    <!-- LEFT side: D-pad + left stick -->
+    <div class="left-side">
+      <!-- Left Stick -->
+      <div class="stick-zone" id="leftStickZone">
+        <div class="stick-base"></div>
+        <div class="stick-guide"></div>
+        <div class="stick-knob" id="leftKnob"></div>
+      </div>
+
+      <!-- D-Pad -->
+      <div class="dpad-wrap">
+        <div class="dpad">
+          <div class="dpad-btn dpad-corner"></div>
+          <div class="dpad-btn dpad-up" ontouchstart="btnDown('UP',this)" ontouchend="btnUp('UP',this)" onmousedown="btnDown('UP',this)" onmouseup="btnUp('UP',this)"><span class="dpad-arrow">▲</span></div>
+          <div class="dpad-btn dpad-corner"></div>
+          <div class="dpad-btn dpad-left" ontouchstart="btnDown('LEFT',this)" ontouchend="btnUp('LEFT',this)" onmousedown="btnDown('LEFT',this)" onmouseup="btnUp('LEFT',this)"><span class="dpad-arrow">◀</span></div>
+          <div class="dpad-btn dpad-center"></div>
+          <div class="dpad-btn dpad-right" ontouchstart="btnDown('RIGHT',this)" ontouchend="btnUp('RIGHT',this)" onmousedown="btnDown('RIGHT',this)" onmouseup="btnUp('RIGHT',this)"><span class="dpad-arrow">▶</span></div>
+          <div class="dpad-btn dpad-corner"></div>
+          <div class="dpad-btn dpad-down" ontouchstart="btnDown('DOWN',this)" ontouchend="btnUp('DOWN',this)" onmousedown="btnDown('DOWN',this)" onmouseup="btnUp('DOWN',this)"><span class="dpad-arrow">▼</span></div>
+          <div class="dpad-btn dpad-corner"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER -->
+    <div class="center-col">
+      <button class="center-btn" id="minusBtn" ontouchstart="btnDown('MINUS',this)" ontouchend="btnUp('MINUS',this)" onmousedown="btnDown('MINUS',this)" onmouseup="btnUp('MINUS',this)">−</button>
+      <button class="center-btn home-btn" ontouchstart="btnDown('HOME',this)" ontouchend="btnUp('HOME',this)" onmousedown="btnDown('HOME',this)" onmouseup="btnUp('HOME',this)">⌂</button>
+      <button class="center-btn" id="plusBtn" ontouchstart="btnDown('PLUS',this)" ontouchend="btnUp('PLUS',this)" onmousedown="btnDown('PLUS',this)" onmouseup="btnUp('PLUS',this)">+</button>
+    </div>
+
+    <!-- RIGHT side: face buttons + right stick -->
+    <div class="right-side">
+      <!-- Face Buttons -->
+      <div class="face-btns">
+        <button class="face-btn btn-a" ontouchstart="btnDown('A',this)" ontouchend="btnUp('A',this)" onmousedown="btnDown('A',this)" onmouseup="btnUp('A',this)">A</button>
+        <button class="face-btn btn-b" ontouchstart="btnDown('B',this)" ontouchend="btnUp('B',this)" onmousedown="btnDown('B',this)" onmouseup="btnUp('B',this)">B</button>
+        <button class="face-btn btn-x" ontouchstart="btnDown('X',this)" ontouchend="btnUp('X',this)" onmousedown="btnDown('X',this)" onmouseup="btnUp('X',this)">X</button>
+        <button class="face-btn btn-y" ontouchstart="btnDown('Y',this)" ontouchend="btnUp('Y',this)" onmousedown="btnDown('Y',this)" onmouseup="btnUp('Y',this)">Y</button>
+      </div>
+
+      <!-- Right Stick -->
+      <div class="stick-zone" id="rightStickZone">
+        <div class="stick-base"></div>
+        <div class="stick-guide"></div>
+        <div class="stick-knob" id="rightKnob"></div>
+      </div>
+    </div>
+
+    <!-- Disconnect overlay -->
+    <div class="disconnect-overlay" id="disconnectOverlay">
+      <span>📡</span>
+      <p>CONNECTION LOST</p>
+      <button class="reconnect-btn" onclick="reconnect()">RECONNECT</button>
+    </div>
+  </div>
+
+  <!-- Bottom bar -->
+  <div class="bottom-bar">
+    <span class="stick-label">L</span>
+    <div class="mini-btns">
+      <button class="mini-btn" ontouchstart="btnDown('L3',this)" ontouchend="btnUp('L3',this)">L3</button>
+      <button class="mini-btn" onclick="leaveRoom()">⏏</button>
+      <button class="mini-btn" ontouchstart="btnDown('R3',this)" ontouchend="btnUp('R3',this)">R3</button>
+    </div>
+    <span class="stick-label">R</span>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ══════════════════════════════════════════════
+//  ProPad — WebRTC P2P Multiplayer Controller
+// ══════════════════════════════════════════════
+
+const SIGNALING_SERVER = 'wss://propad-signal.glitch.me'; // Self-hosted fallback
+// We'll use a free public WebRTC signaling approach via BroadcastChannel for same-device
+// and PeerJS (free CDN) for cross-device
+
+const state = {
+  player: 1,
+  roomCode: '',
+  isHost: false,
+  peer: null,
+  conn: null,
+  connected: false,
+  pingStart: 0,
+  latency: 0,
+};
+
+const buttons = {};
+const stickData = { left: {x:0,y:0}, right: {x:0,y:0} };
+
+// ── PLAYER SELECT ──
+function selectPlayer(n) {
+  state.player = n;
+  document.querySelectorAll('.player-btn').forEach(b => b.style.opacity = '0.5');
+  document.querySelectorAll('.player-btn')[n-1].style.opacity = '1';
+  showToast(`Player ${n} selected`);
+}
+
+// ── ROOM ──
+function generateCode() {
+  return Math.random().toString(36).substring(2,6).toUpperCase();
+}
+
+function hostRoom() {
+  const code = document.getElementById('roomInput').value.trim().toUpperCase() || generateCode();
+  state.roomCode = code;
+  state.isHost = true;
+  initPeer(code);
+}
+
+function joinRoom() {
+  const code = document.getElementById('roomInput').value.trim().toUpperCase();
+  if (!code) { showToast('Enter a room code'); return; }
+  state.roomCode = code;
+  state.isHost = false;
+  initPeer('joiner_' + Math.random().toString(36).substring(2,6));
+  connectToHost(code);
+}
+
+// ── PEERJS ──
+function loadPeerJS(cb) {
+  if (window.Peer) { cb(); return; }
+  const s = document.createElement('script');
+  s.src = 'https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.2/peerjs.min.js';
+  s.onload = cb;
+  document.head.appendChild(s);
+}
+
+function initPeer(id) {
+  loadPeerJS(() => {
+    state.peer = new Peer(id, { debug: 0 });
+    state.peer.on('open', (pid) => {
+      console.log('Peer ready:', pid);
+      if (state.isHost) {
+        document.getElementById('displayCode').textContent = state.roomCode;
+        showScreen('waiting');
+        state.peer.on('connection', onConnection);
+      }
+    });
+    state.peer.on('error', (e) => {
+      console.error('Peer error:', e);
+      showToast('Connection error: ' + e.type);
+    });
+  });
+}
+
+function connectToHost(code) {
+  loadPeerJS(() => {
+    showToast('Connecting...');
+    const conn = state.peer.connect(code, { reliable: false, serialization: 'json' });
+    conn.on('open', () => onConnection(conn));
+    conn.on('error', e => showToast('Could not connect'));
+  });
+}
+
+function onConnection(conn) {
+  state.conn = conn;
+  conn.on('open', () => {
+    state.connected = true;
+    showScreen('controller-screen');
+    setupControllerUI();
+    startPing();
+    document.getElementById('statusDot').className = 'status-dot on';
+    document.getElementById('disconnectOverlay').classList.remove('show');
+    showToast(state.isHost ? 'Player 2 connected!' : 'Connected!');
+  });
+  conn.on('data', onData);
+  conn.on('close', onDisconnect);
+  conn.on('error', onDisconnect);
+}
+
+function onData(data) {
+  if (data.type === 'ping') {
+    state.conn.send({ type: 'pong', t: data.t });
+  } else if (data.type === 'pong') {
+    state.latency = Date.now() - data.t;
+    document.getElementById('latencyDisplay').textContent = state.latency + 'ms';
+  }
+  // Mirror received inputs if needed (for game integration)
+  if (data.type === 'btn' || data.type === 'stick') {
+    dispatchControllerEvent(data);
+  }
+}
+
+function onDisconnect() {
+  state.connected = false;
+  document.getElementById('statusDot').className = 'status-dot off';
+  document.getElementById('disconnectOverlay').classList.add('show');
+}
+
+function startPing() {
+  setInterval(() => {
+    if (state.connected && state.conn) {
+      state.conn.send({ type: 'ping', t: Date.now() });
+    }
+  }, 2000);
+}
+
+function send(data) {
+  if (state.conn && state.connected) {
+    try { state.conn.send(data); } catch(e) {}
+  }
+}
+
+// ── CONTROLLER UI ──
+function setupControllerUI() {
+  const screen = document.getElementById('controller-screen');
+  const badge = document.getElementById('playerBadge');
+  const p = state.player;
+  screen.className = 'screen p' + p + '-mode';
+  badge.textContent = 'P' + p;
+  badge.className = 'player-badge p' + p + '-badge';
+  document.getElementById('roomTag').textContent = state.roomCode;
+}
+
+// ── BUTTONS ──
+function btnDown(id, el) {
+  if (buttons[id]) return;
+  buttons[id] = true;
+  el.classList.add('pressed');
+  haptic();
+  send({ type: 'btn', btn: id, state: 1, player: state.player });
+
+  // Trigger fill animation
+  if (id === 'LT') animateTrigger('ltFill', true);
+  if (id === 'RT') animateTrigger('rtFill', true);
+}
+
+function btnUp(id, el) {
+  if (!buttons[id]) return;
+  buttons[id] = false;
+  el.classList.remove('pressed');
+  send({ type: 'btn', btn: id, state: 0, player: state.player });
+
+  if (id === 'LT') animateTrigger('ltFill', false);
+  if (id === 'RT') animateTrigger('rtFill', false);
+}
+
+function animateTrigger(fillId, active) {
+  const el = document.getElementById(fillId);
+  el.style.height = active ? '100%' : '0%';
+}
+
+// ── HAPTIC ──
+function haptic(dur = 10) {
+  if (navigator.vibrate) navigator.vibrate(dur);
+}
+
+// ── JOYSTICK ──
+function setupStick(zoneId, knobId, axis) {
+  const zone = document.getElementById(zoneId);
+  const knob = document.getElementById(knobId);
+  const maxR = 32;
+  let active = false, identifier = null;
+  let cx, cy;
+
+  function getRect() {
+    const r = zone.getBoundingClientRect();
+    cx = r.left + r.width / 2;
+    cy = r.top + r.height / 2;
+  }
+
+  function move(px, py) {
+    let dx = px - cx, dy = py - cy;
+    const dist = Math.sqrt(dx*dx + dy*dy);
+    if (dist > maxR) { dx = dx/dist*maxR; dy = dy/dist*maxR; }
+    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    const nx = +(dx/maxR).toFixed(3), ny = +(dy/maxR).toFixed(3);
+    stickData[axis] = { x: nx, y: ny };
+    send({ type: 'stick', axis, x: nx, y: ny, player: state.player });
+  }
+
+  function reset() {
+    knob.style.transform = 'translate(-50%, -50%)';
+    stickData[axis] = { x: 0, y: 0 };
+    send({ type: 'stick', axis, x: 0, y: 0, player: state.player });
+    knob.classList.remove('pressed');
+  }
+
+  zone.addEventListener('touchstart', e => {
+    e.preventDefault();
+    if (active) return;
+    const t = e.changedTouches[0];
+    identifier = t.identifier;
+    active = true;
+    getRect();
+    move(t.clientX, t.clientY);
+    knob.classList.add('pressed');
+  }, { passive: false });
+
+  zone.addEventListener('touchmove', e => {
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier === identifier) { move(t.clientX, t.clientY); break; }
+    }
+  }, { passive: false });
+
+  zone.addEventListener('touchend', e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === identifier) { active = false; identifier = null; reset(); break; }
+    }
+  });
+
+  // Mouse fallback
+  zone.addEventListener('mousedown', e => {
+    active = true; getRect(); move(e.clientX, e.clientY); knob.classList.add('pressed');
+  });
+  window.addEventListener('mousemove', e => { if (active) move(e.clientX, e.clientY); });
+  window.addEventListener('mouseup', () => { if (active) { active = false; reset(); } });
+}
+
+setupStick('leftStickZone', 'leftKnob', 'left');
+setupStick('rightStickZone', 'rightKnob', 'right');
+
+// ── DISPATCH (for local game hooks) ──
+function dispatchControllerEvent(data) {
+  window.dispatchEvent(new CustomEvent('propad', { detail: data }));
+}
+
+// ── SCREENS ──
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => {
+    s.classList.toggle('hidden', s.id !== id);
+  });
+}
+
+function cancelWait() {
+  if (state.peer) state.peer.destroy();
+  showScreen('lobby');
+}
+
+function leaveRoom() {
+  if (state.conn) state.conn.close();
+  if (state.peer) state.peer.destroy();
+  state.connected = false;
+  showScreen('lobby');
+}
+
+function reconnect() {
+  if (state.isHost) {
+    cancelWait();
+    setTimeout(() => {
+      document.getElementById('roomInput').value = state.roomCode;
+      hostRoom();
+    }, 300);
+  } else {
+    document.getElementById('disconnectOverlay').classList.remove('show');
+    connectToHost(state.roomCode);
+  }
+}
+
+// ── TOAST ──
+function showToast(msg, dur = 2000) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), dur);
+}
+
+// ── ROOM INPUT FORMATTING ──
+document.getElementById('roomInput').addEventListener('input', function() {
+  this.value = this.value.toUpperCase().replace(/[^A-Z0-9]/g,'');
+});
+
+// ── PREVENT SCROLL ──
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+document.addEventListener('contextmenu', e => e.preventDefault());
+</script>
+</body>
+</html>
